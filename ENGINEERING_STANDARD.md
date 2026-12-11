@@ -492,6 +492,12 @@ The `engineering-standard` plugin checks most of these at session start and bloc
   `sandbox.failIfUnavailable: true` (otherwise it runs commands unsandboxed when the sandbox can't start)
   and `sandbox.allowUnsandboxedCommands: false` (no retry outside the sandbox), set in user or managed
   settings or `--settings` on Claude Code ≥ 2.1.285 so a repo's project settings can't turn them back on.
+  Claude Code ≥ 2.1.341 hides saved SSH, cloud and similar logins from sandboxed commands by default: never
+  set `sandbox.credentials.preset` to `"none"`, and allow a credential path through
+  `sandbox.filesystem.allowRead` only for the task that needs it. AGT-1's `Read` denies still apply, because
+  the preset covers sandboxed commands only. Where managed settings exist (MDM or `managed-settings.json`),
+  set `sandbox.allowManagedExcludedCommandsOnly: true` (≥ 2.1.345) so only admins can exclude commands from
+  the sandbox and a repo's project settings can't add an exclusion.
 - **AGT-3 MUST** Permission-bypass modes (`--dangerously-skip-permissions`, bypass/auto-approve modes)
   run only inside a disposable container or VM that holds **no production credentials**. A machine or
   session that can reach production keeps AGT-1's `disableBypassPermissionsMode`. **Auto mode** (a classifier

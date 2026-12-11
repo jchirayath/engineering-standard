@@ -1,0 +1,21 @@
+{
+  "standard": "claude-code",
+  "date": "2026-12-11",
+  "title": "Keep the sandbox's credential hiding on and sandbox exclusions admin-only",
+  "summary": "Claude Code 2.1.341 (2026-12-09) changed sandboxed commands so they no longer read saved SSH, cloud and similar logins by default. The changelog says one location can be allowed with `sandbox.filesystem.allowRead`, or all of them with `sandbox.credentials.preset` set to \"none\", which turns the protection off. Version 2.1.345 (2026-12-10) added the managed setting `sandbox.allowManagedExcludedCommandsOnly`: with it, only admins can exclude commands from the sandbox. AGT-2 already requires credential paths to be denied and says `excludedCommands` never lists an interpreter or `docker`. Today a cloned repo's project settings can still add an exclusion or loosen the preset, and nothing in the rule names the two keys. The sandboxing docs add that the preset covers sandboxed commands only: the Read tool and unsandboxed retries can still read those paths, so AGT-1's deny rules remain necessary.",
+  "sources": [
+    "https://code.claude.com/docs/en/changelog",
+    "https://code.claude.com/docs/en/sandboxing"
+  ],
+  "amendments": [
+    {
+      "id": "AGT-2",
+      "append": "Claude Code ≥ 2.1.341 hides saved SSH, cloud and similar logins from sandboxed commands by default: never set `sandbox.credentials.preset` to `\"none\"`, and allow a credential path through `sandbox.filesystem.allowRead` only for the task that needs it. AGT-1's `Read` denies still apply, because the preset covers sandboxed commands only. Where managed settings exist (MDM or `managed-settings.json`), set `sandbox.allowManagedExcludedCommandsOnly: true` (≥ 2.1.345) so only admins can exclude commands from the sandbox and a repo's project settings can't add an exclusion."
+    }
+  ],
+  "recommendation": {
+    "verdict": "hold",
+    "why": "An app team gets two exact keys behind AGT-2's existing 'credential paths denied' and 'no interpreter in excludedCommands', and with them a cloned repo can no longer add a sandbox exclusion or switch credential hiding off. Hold until someone confirms on 2.1.345 that project settings really can add excludedCommands or change the preset when the managed key is unset. The changelog says so only by implication, and the settings-reference entries were summarised, not read verbatim. adopt.sh and check-agent-config don't set or check either key yet."
+  },
+  "applied": "2026-12-11"
+}
