@@ -32,6 +32,53 @@ const { extractRefs } = await import('../../lib/rules.mjs')
 t('refs: ranges and lists expand, look-alikes ignored', JSON.stringify(extractRefs('PERF-23–26, TEST-0/6/7, VULN-1…3, SHA-256 UTF-8', new Set(['PERF', 'TEST', 'VULN'])))
   === JSON.stringify(['PERF-23', 'PERF-24', 'PERF-25', 'PERF-26', 'TEST-0', 'TEST-6', 'TEST-7', 'VULN-1', 'VULN-2', 'VULN-3']))
 
+// ── 1a. check.sh: an incomplete lint scan fails ─────────────────────────────────────────────────
+console.log('▸ check.sh: incomplete lint scan')
+{
+  const d = join(tmp, 'lint-repo'), at = (...p) => join(d, ...p)
+  for (const x of ['tools/standard', '.semgrep', 'bin', 'tmp']) mkdirSync(at(x), { recursive: true })
+  for (const f of ['check.sh', 'scan-complete.mjs']) writeFileSync(at('tools/standard', f), readFileSync(join(ROOT, 'bin', f)))
+  for (const f of ['check-agent-config.mjs', 'check-tests.mjs']) writeFileSync(at('tools/standard', f), '')
+  writeFileSync(at('a.js'), 'one\n'); writeFileSync(at('b.js'), 'two\n')
+  writeFileSync(at('bin/semgrep'), '#!/bin/sh\ncat "$FAKE_SCAN"\nexit "$FAKE_CODE"\n', { mode: 0o755 })
+  const hit = (p) => ({ check_id: 'std.demo', path: p, start: { line: 1 }, extra: { message: 'demo' } })
+  const whole = { results: [hit('a.js')], errors: [], paths: { scanned: ['a.js', 'b.js'] } }
+  const late = { ...whole, errors: [{ type: 'Timeout', path: 'b.js' }] }
+  const odd = { ...whole, errors: [{ type: ['PartialParsing', []], path: 'b.js' }] }
+  const baseF = at('.semgrep/baseline.json')
+  const setBase = (files) => writeFileSync(baseF, JSON.stringify({ keys: files.map((f) => ['std.demo', f, 'one']), results: [] }))
+  const lint = (scan, code = 0, args = []) => {
+    writeFileSync(at('scan.json'), typeof scan === 'string' ? scan : JSON.stringify(scan))
+    const r = spawnSync('bash', ['tools/standard/check.sh', ...args], { cwd: d, encoding: 'utf8',
+      env: { ...cleanEnv, PATH: `${at('bin')}:${process.env.PATH}`, TMPDIR: at('tmp'), GIT_CEILING_DIRECTORIES: tmp, FAKE_SCAN: at('scan.json'), FAKE_CODE: String(code) } })
+    return { status: r.status, out: r.stdout + r.stderr }
+  }
+  const failsWith = (name, r, re) => t(name, r.status === 1 && re.test(r.out) && !/checks passed/.test(r.out), r.out)
+  setBase(['a.js'])
+  const ok = lint(whole)
+  t('a whole scan with nothing new passes', ok.status === 0 && /0 new/.test(ok.out), ok.out)
+  failsWith('a file semgrep ran out of time on fails, by name, though semgrep exits 0', lint(late), /b\.js: Timeout/)
+  failsWith('a file with known findings skipped without a word fails', lint({ results: [], errors: [], paths: { scanned: ['b.js'] } }), /a\.js: not read/)
+  failsWith('semgrep exiting with an error fails', lint(whole, 2), /semgrep exited 2/)
+  failsWith('output that is not a result fails', lint('not json'), /no readable result/)
+  failsWith('a newly unparsable file fails', lint(odd), /b\.js: PartialParsing/)
+  failsWith('a new finding still fails', lint({ ...whole, results: [hit('a.js'), hit('b.js')] }), /b\.js:1/)
+  setBase(['a.js', 'gone.js'])
+  t('a file deleted since the baseline is not missed', lint(whole).status === 0)
+  const before = readFileSync(baseF, 'utf8'), refused = lint(late, 0, ['--baseline'])
+  t('--baseline refuses an incomplete scan and leaves the file alone', refused.status === 1 && /baseline not changed/.test(refused.out) && readFileSync(baseF, 'utf8') === before, refused.out)
+  const rec = lint(odd, 0, ['--baseline']), saved = JSON.parse(readFileSync(baseF, 'utf8'))
+  t('--baseline records a file semgrep cannot parse, which then passes and is named', rec.status === 0 && saved.unparsed?.join() === 'b.js' && saved.keys.length === 1, rec.out)
+  const later = lint(odd)
+  t('…and a recorded one passes, named', later.status === 0 && /cannot fully parse.*b\.js/.test(later.out), later.out)
+  failsWith('…but a timeout on that same file still fails', lint(late), /b\.js: Timeout/)
+  rmSync(baseF)
+  failsWith('no baseline: an incomplete scan fails too', lint(late), /b\.js: Timeout/)
+  t('no baseline and no code yet: passes', lint({ results: [], errors: [], paths: { scanned: [] } }).status === 0)
+  t('the temporary scan file is removed', spawnSync('ls', [at('tmp')], { encoding: 'utf8' }).stdout.trim() === '')
+  t('adopt.sh installs scan-complete.mjs beside check.sh', /cp [^\n]*bin\/check\.sh"[^\n]*bin\/scan-complete\.mjs"/.test(readFileSync(join(ROOT, 'bin/adopt.sh'), 'utf8')))
+}
+
 // ── 1b. modes ────────────────────────────────────────────────────────────────────────────────────
 console.log('▸ modes')
 const quickIds = rules.rules.filter((r) => r.modes?.includes('quick')).map((r) => r.id)
