@@ -56,3 +56,18 @@ P0–P3 scale owns severity); installing the skill as a companion (it would rest
 were not read in full (SKILL.md and the first part of VALIDATION-AND-REPORTING.md were). Whether APP_REVIEW §8 should
 also get the "run only in the sandbox" sentence next to "Archetype H/I findings: run or trace them" is a follow-up
 for the owner.
+
+**Drift check 2026-12-10 (scout):** `c1c8a8c` → `b76cf16` is 2 commits: `0af7d42` "Rebuild the skill around a scripted
+unit review" and `b76cf16` "Tests: use an empty git config file instead of os.devNull". Of the watched paths, the drift report
+lists only `README.md` (+235/−53). `SKILL.md`, `VALIDATION-AND-REPORTING.md` and `HUNTING.md` are unchanged, and those are the
+files the AGT-2 (sandbox-only execution) and AGT-13 (what counts as a finding) ideas came from. The README swaps
+`npx skills add <repo>` for `git clone` plus `cp -rL` into the harness's skills directory (the `rm -rf` is guarded by
+`${SKILLS:?}`). It also says the scripts need only Node 18+ and git, and gives a feedback address. The new install still
+tracks `main` unless you check out a commit, so the "Install" conflict row keeps the same resolution (AGT-5: pin a reviewed
+commit), only with a different command. The commit also adds `.github/workflows/tests.yml` (`node --test
+skills/security-audit/*.test.cjs`) and a `bench/` directory. **No impact** on AGT-2/AGT-13, and nothing is installed. Pin
+not moved. **Not verified:** the compare was truncated at about 39K of 1.29M characters. The README patch was cut off after the
+install section, and the rest of the file list (the rebuilt scripts, any new unwatched companion files, `bench/`) was seen
+only as a summary. A rebuilt executable surface (new `.cjs` scripts) would change C4 on a re-consume. "Unchanged" for the
+three watched skill files comes from `sources.mjs --upstream`, not from reading them. Read through a fetch agent because
+`gh` was denied.
