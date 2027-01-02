@@ -55,10 +55,10 @@ flowchart LR
 
 **Once per machine** — install the plugin (every Claude Code session, every repo, gets it):
 ```
-/plugin marketplace add jchirayath/engineering-standard@v1.4.7
+/plugin marketplace add jchirayath/engineering-standard@v1.4.8
 /plugin install engineering-standard@engineering-standard
 ```
-and clone the kit at the same release: `git clone --branch v1.4.7 https://github.com/jchirayath/engineering-standard ~/code/engineering-standard`.
+and clone the kit at the same release: `git clone --branch v1.4.8 https://github.com/jchirayath/engineering-standard ~/code/engineering-standard`.
 Releases are immutable GitHub releases, so a pinned version never changes underneath you (AGT-5, SUP-3).
 
 **Once per app** — from the app's root:
@@ -96,6 +96,7 @@ server alone — rules and checks, no hooks (see [Claude Code plugin](#claude-co
 ```
 bin/adopt.sh <repo> [--site <host> --url <https://…>]   vendor the kit into an app or website repo (idempotent; re-run to upgrade)
 bin/check.sh                 tokens → generated-code drift → site build scan → TEST-7 → lint   (vendored as tools/standard/check.sh)
+bin/scan-complete.mjs        fails the lint when semgrep gave up on, or skipped, a file (it exits 0 either way)
 bin/check-tests.mjs          TEST-7: every feature has tagged unit / integration / e2e / walkthrough tests
 site/check-build.mjs         pre-deploy scan of the publish dir (private files, secrets, source maps, mixed content, SRI)
 site/check-site.mjs          post-deploy + weekly check of the live URL (TLS, redirects, headers, cookies, exposure, DNS)

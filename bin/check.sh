@@ -42,23 +42,35 @@ CT="tools/standard/check-tests.mjs"; [ -f "$CT" ] || CT="$(cd "$(dirname "$0")" 
 node "$CT" || status=1
 
 echo "▸ lint: engineering-standard rules"
+# AN INCOMPLETE SCAN FAILS (scan-complete.mjs): semgrep exits 0 when it gives up on a file. 30 s a rule
+# per file, not its 5, so a busy computer finishes; no size limit, because a file over it is skipped silently.
+SC="tools/standard/scan-complete.mjs"; [ -f "$SC" ] || SC="$(cd "$(dirname "$0")" && pwd)/scan-complete.mjs"
+NOW="$(mktemp "${TMPDIR:-/tmp}/semgrep-now.XXXXXX")"
+trap 'rm -f "$NOW"' EXIT
+scan() {
+  local code=0
+  $SEMGREP --metrics=off --config .semgrep/standard --timeout 30 --max-target-bytes 0 --json -q . > "$NOW" || code=$?
+  node "$SC" "$NOW" "$code" "$@"
+}
 if [ "${1:-}" = "--baseline" ]; then
-  $SEMGREP --metrics=off --config .semgrep/standard --json -q . > .semgrep/baseline.json || true
-  python3 - <<'PY'
-import json
-d = json.load(open('.semgrep/baseline.json'))
+  # Never recorded from an incomplete scan: the findings it missed would all come back as new.
+  scan --record || { echo "✗ baseline not changed"; exit 1; }
+  python3 - "$NOW" "$(node "$SC" "$NOW" --unparsed)" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
 def src(p, l):
     try: return open(p, encoding='utf-8', errors='replace').read().splitlines()[l - 1].strip()
     except Exception: return ''
 json.dump({'keys': [[r['check_id'], r['path'], src(r['path'], r['start']['line'])] for r in d['results']],
-           'results': [{'check_id': r['check_id'], 'path': r['path'], 'start': r['start']} for r in d['results']]},
+           'results': [{'check_id': r['check_id'], 'path': r['path'], 'start': r['start']} for r in d['results']],
+           'unparsed': json.loads(sys.argv[2])},
           open('.semgrep/baseline.json', 'w'), indent=1)
 PY
   n=$(python3 -c "import json;print(len(json.load(open('.semgrep/baseline.json'))['keys']))")
   echo "  baseline recorded: $n existing findings in .semgrep/baseline.json (commit it; shrink it over time)"
 elif [ -f .semgrep/baseline.json ]; then
-  $SEMGREP --metrics=off --config .semgrep/standard --json -q . > /tmp/semgrep-now.$$.json || true
-  python3 - "$$" <<'PY' || status=1
+  if ! scan .semgrep/baseline.json; then status=1
+  else python3 - "$NOW" <<'PY' || status=1
 import json, sys
 # Match on rule + file + the offending source line's text (not its line number), so edits above don't
 # turn old findings into "new" ones. Identical lines in one file share a key (counted as a multiset).
@@ -70,7 +82,7 @@ def keys(results, texts=None):
     return Counter((r['check_id'], r['path'], texts[i] if texts else src(r['path'], r['start']['line'])) for i, r in enumerate(results))
 base = json.load(open('.semgrep/baseline.json'))
 oldk = Counter(tuple(k) for k in base.get('keys', [])) or keys(base['results'])
-now = json.load(open(f'/tmp/semgrep-now.{sys.argv[1]}.json'))['results']
+now = json.load(open(sys.argv[1]))['results']
 budget, new = Counter(oldk), []
 for r in now:
     k = (r['check_id'], r['path'], src(r['path'], r['start']['line']))
@@ -80,8 +92,10 @@ for r in new: print(f"✗ {r['path']}:{r['start']['line']}  {r['check_id'].split
 print(f"  {len(now)} findings, {len(new)} new vs baseline ({sum(oldk.values())})")
 sys.exit(1 if new else 0)
 PY
+  fi
 else
-  $SEMGREP --metrics=off --config .semgrep/standard --error . || status=1
+  scan || status=1
+  $SEMGREP --metrics=off --config .semgrep/standard --timeout 30 --max-target-bytes 0 --error . || status=1
 fi
 
 [ $status -eq 0 ] && echo "✓ engineering-standard checks passed" || echo "✗ engineering-standard checks failed"

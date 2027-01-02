@@ -34,7 +34,7 @@ grep -qx "tools/standard/" "$REPO/.semgrepignore" || { printf '\n# engineering-s
 
 # 2. Tooling (kit-owned).
 mkdir -p "$REPO/tools/standard"
-cp "$KIT/bin/check.sh" "$KIT/bin/check-tests.mjs" "$KIT/bin/check-agent-config.mjs" "$REPO/tools/standard/"
+cp "$KIT/bin/check.sh" "$KIT/bin/scan-complete.mjs" "$KIT/bin/check-tests.mjs" "$KIT/bin/check-agent-config.mjs" "$REPO/tools/standard/"
 copy_owned "$KIT/site" "$REPO/tools/standard/site"
 if [ -z "$SITE" ]; then
   copy_owned "$KIT/design-tokens/scripts" "$REPO/tools/standard/design-tokens/scripts"
